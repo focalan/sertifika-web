@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toplu Sertifika Hazırlama</title>
+<link rel="stylesheet" href="css/style.css">
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="app-header">
+  <h1>TOPLU SERTİFİKA HAZIRLAMA</h1>
+  <p>Web sürümü 3 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
+</header>
+
+<div class="toolbar">
+  <span id="excelLabel" class="muted">Excel: Henüz seçilmedi</span>
+  <button id="btnExcel">Excel Listesi Seç</button>
+  <span class="sep"></span>
+  <span id="pdfLabel" class="muted">PDF şablonu: Henüz eklenmedi</span>
+  <button id="btnPdf">PDF Şablonu Ekle</button>
+  <input id="fileExcel" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden>
+  <input id="filePdf" type="file" accept="application/pdf,.pdf" hidden>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="data" role="tab">Öğrenci Listesi</button>
+  <button class="tab" data-tab="principals" role="tab">Okul Müdürleri</button>
+  <button class="tab" data-tab="design" role="tab">PDF Yazı Alanları</button>
+  <button class="tab" data-tab="mapping" role="tab">Seviye-Şablon Eşleştirme</button>
+  <button class="tab" data-tab="output" role="tab">Sertifika Oluştur</button>
+</nav>
+
+<main>
+  <section id="tab-data" class="panel active">
+    <h2>Excel'den okunan öğrenci kayıtları</h2>
+    <p class="muted">Gerekli sütunlar: İSİM, SOYİSİM, OKUL, SEVİYE. İsteğe bağlı sütunlar: Okul Müdürü, ŞUBE, TARİH, SERTİFİKA NO. Test sertifikası için bir satıra tıklayarak öğrenci seçebilirsiniz.</p>
+    <div id="dataEmpty" class="empty">Henüz bir Excel listesi yüklenmedi. Yukarıdan <b>Excel Listesi Seç</b> düğmesini kullanın.</div>
+    <div class="table-wrap" id="dataWrap" hidden><table id="dataTable"></table></div>
+  </section>
+
+  <section id="tab-principals" class="panel">
+    <h2>Okul müdürleri</h2>
+    <p class="muted">Excel'den gelen müdür bilgisini gerektiğinde değiştirin. Değişiklikler bu tarayıcıda otomatik saklanır.</p>
+    <div class="table-wrap"><table id="principalTable"></table></div>
+    <div class="row">
+      <button id="btnEditPrincipal">Seçili Müdür İsmini Düzenle</button>
+      <button id="btnResetPrincipal">Excel'deki Değere Dön</button>
+    </div>
+  </section>
+
+  <section id="tab-design" class="panel">
+    <p class="muted">Alan türünü seçin ve PDF üzerinde yazının <b>merkezine</b> gelmesini istediğiniz noktaya tıklayın (sürükleyerek de taşıyabilirsiniz). Konumlar otomatik kaydedilir.</p>
+    <div class="controls">
+      <label>Şablon
+        <select id="tplSelect"></select>
+      </label>
+      <button id="btnRemoveTpl" class="danger-ghost" title="Seçili şablonu kitaplıktan sil">Şablonu Sil</button>
+      <span class="sep"></span>
+      <label>Alan
+        <select id="fieldSelect">
+          <option value="student">Öğrenci Adı</option>
+          <option value="principal">Okul Müdürü Adı</option>
+          <option value="date">Tarih</option>
+          <option value="branch">Şube</option>
+          <option value="certNo">Sertifika No</option>
+        </select>
+      </label>
+      <label>X <input id="posX" type="number" step="1" class="num"></label>
+      <label>Y <input id="posY" type="number" step="1" class="num"></label>
+      <button id="btnClearField">Seçili Alanı Temizle</button>
+    </div>
+    <div class="controls">
+      <label>Seçili alanın puntosu <input id="fieldSize" type="number" min="4" max="200" step="1" class="num"></label>
+      <label>Rengi <input id="fieldColor" type="color"></label>
+      <label>En çok genişlik (pt) <input id="maxWidth" type="number" min="0" max="2000" step="10" class="num" title="Yazı bundan genişse punto otomatik küçülür. 0 = sınırsız"></label>
+      <span class="sep"></span>
+      <label>Öğrenci adı
+        <select id="fmtStudent"><option value="asis">Olduğu gibi</option><option value="title">Ad Soyad</option><option value="upper">AD SOYAD</option><option value="lower">ad soyad</option></select>
+      </label>
+      <label>Müdür adı
+        <select id="fmtPrincipal"><option value="asis">Olduğu gibi</option><option value="title">Ad Soyad</option><option value="upper">AD SOYAD</option><option value="lower">ad soyad</option></select>
+      </label>
+    </div>
+    <div class="controls">
+      <label class="check"><input id="gridToggle" type="checkbox"> Izgarayı göster</label>
+      <label class="check"><input id="sampleToggle" type="checkbox"> Önizleme yazısını göster</label>
+      <span class="sep"></span>
+      <span>Yazı tipi:</span>
+      <button id="btnFont">Yazı Tipi Seç ▾</button>
+      <span id="fontPreview" class="font-preview">AaBb ÇçĞğİıÖöŞşÜü 123</span>
+    </div>
+    <p id="coordInfo" class="coord"></p>
+    <div id="stage" class="stage">
+      <div id="stageEmpty" class="empty">Önce yukarıdan bir PDF şablonu ekleyin.</div>
+      <div id="stageInner" class="stage-inner" hidden>
+        <canvas id="pdfCanvas"></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+    </div>
+    <p class="muted legend"><span class="dot" style="background:#1479e8"></span> Öğrenci <span class="dot" style="background:#e04444"></span> Müdür <span class="dot" style="background:#1e9e5a"></span> Tarih <span class="dot" style="background:#8e44ad"></span> Şube <span class="dot" style="background:#d67a00"></span> Sertifika no · Turuncu çizgiler sayfanın merkezidir. Yalnızca konumu belirlediğiniz alanlar yazdırılır.</p>
+  </section>
+
+  <section id="tab-mapping" class="panel">
+    <h2>Seviye – Şablon eşleştirme</h2>
+    <p class="muted">Bir şablonu birden fazla seviyeye, bir seviyeyi de birden fazla şablona atayabilirsiniz. Her şablon için ayrı PDF çıktısı ve ayrı yazı konumu kullanılır.</p>
+    <div class="table-wrap"><table id="mapTable"></table></div>
+    <div class="row">
+      <button id="btnAddMap" class="primary-soft">Seviye-Şablon Eşleştirmesi Ekle</button>
+      <button id="btnDelMap">Seçili Eşleştirmeyi Sil</button>
+      <button id="btnOpenMap">Seçili Şablonu Yazı Alanlarında Aç</button>
+      <span class="grow"></span>
+      <button id="btnClearMap" class="danger-ghost">Tüm Eşleştirmeleri Sil</button>
+    </div>
+  </section>
+
+  <section id="tab-output" class="panel">
+    <h2>Çıktı ayarları</h2>
+    <p class="muted">Yalnızca eşleştirdiğiniz seviyeler için sertifika üretilir. Eşleştirme hiç yoksa, açık olan şablon tüm öğrenciler için kullanılır. Tüm sertifikalar tek bir ZIP dosyası olarak indirilir (okul klasörleri içinde).</p>
+    <details class="filter" open>
+      <summary>Hangi okul ve seviyeler için üretilsin?</summary>
+      <p class="muted">Varsayılan olarak hepsi seçilidir. Yalnızca bir okulu ya da seviyeyi yeniden üretmek için diğerlerinin işaretini kaldırın. Sertifika numaraları seçimden etkilenmez.</p>
+      <div class="two-col">
+        <div>
+          <div class="row tight"><b>Okullar</b><button id="schoolsAll">Tümü</button><button id="schoolsNone">Hiçbiri</button></div>
+          <div id="schoolList" class="checklist"></div>
+        </div>
+        <div>
+          <div class="row tight"><b>Seviyeler</b><button id="levelsAll">Tümü</button><button id="levelsNone">Hiçbiri</button></div>
+          <div id="levelList" class="checklist"></div>
+        </div>
+      </div>
+    </details>
+
+    <fieldset class="extras">
+      <legend>Ek alan değerleri</legend>
+      <div class="controls">
+        <label>Tarih <input id="dateInput" type="date"></label>
+        <span class="muted">Boş bırakırsanız üretim günü kullanılır. Excel'de TARİH sütunu varsa satırdaki tarih önceliklidir.</span>
+      </div>
+      <div class="controls">
+        <label>Sertifika no: önek <input id="noPrefix" type="text" class="txt" placeholder="ör. SRT-2026-"></label>
+        <label>başlangıç <input id="noStart" type="number" min="0" step="1" class="num"></label>
+        <label>basamak <input id="noDigits" type="number" min="1" max="10" step="1" class="num"></label>
+        <span>Örnek: <b id="noExample"></b></span>
+      </div>
+      <p class="muted">Numaralar Excel sırasına göre verilir. Excel'de SERTİFİKA NO sütunu varsa o kullanılır. Eşleştirmeyi değiştirirseniz numaralar kayabilir.</p>
+    </fieldset>
+
+    <div id="plan" class="plan"></div>
+    <div class="row">
+      <button id="btnTest">TEST SERTİFİKASI OLUŞTUR</button>
+      <button id="btnAll" class="primary">TÜM SERTİFİKALARI OLUŞTUR (ZIP)</button>
+    </div>
+    <progress id="progress" value="0" max="100"></progress>
+    <p id="progressLabel" class="muted">Hazır</p>
+    <div id="outputInfo" class="output-info">Henüz çıktı oluşturulmadı.</div>
+    <iframe id="testFrame" title="Test sertifikası önizleme" hidden></iframe>
+
+    <p id="engineInfo" class="muted"></p>
+    <details class="backup">
+      <summary>Yedekleme ve taşıma</summary>
+      <p class="muted">Ayarlar, şablonlar ve yüklenen yazı tipleri bu tarayıcıda saklanır. Başka bir bilgisayarda aynı ayarları kullanmak için yedek alıp orada içe aktarın.</p>
+      <div class="row">
+        <button id="btnExport">Yedek Al (.json)</button>
+        <button id="btnImport">Yedekten Yükle</button>
+        <input id="fileBackup" type="file" accept=".json,application/json" hidden>
+      </div>
+    </details>
+  </section>
+</main>
+
+<div id="status" class="status">Hazır. Excel ve PDF dosyalarınızı yükleyin.</div>
+<div id="toast" class="toast" popover="manual"></div>
+</body>
+</html>
