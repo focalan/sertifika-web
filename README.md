@@ -7,10 +7,10 @@ Excel listesi, PDF şablonları ve öğrenci bilgileri **yalnızca kullanıcın�
 - Pastel renkli, numaralı adımlarla ilerleyen arayüz (tamamlanan adımlarda ✓ işareti, Geri/Sonraki düğmeleri)
 - Excel ve PDF dosyalarını sayfaya sürükleyip bırakarak yükleme
 - Excel (.xlsx) veya CSV ile öğrenci listesi (sütunlar: İSİM, SOYİSİM, OKUL, SEVİYE; isteğe bağlı: Okul Müdürü, ŞUBE, TARİH, SERTİFİKA NO)
-- Okul bazında müdür adını düzenleme
+- Okul bazında müdür adını düzenleme; müdür adlarını ayrı bir Excel dosyasından (OKUL, Okul Müdürü sütunları) toplu yükleme
 - PDF şablonu üzerinde öğrenci ve müdür adı konumunu tıklayarak / sürükleyerek belirleme, ızgara, canlı yazı önizlemesi
-- Yazı tipi: hazır Türkçe destekli paket, **bilgisayarınızdaki yazı tipleri** (Chrome/Edge: Arial, Times New Roman, Calibri… listeden seçilir) veya kendi .ttf dosyanız; punto ve renk
-- Seviye – şablon eşleştirme (`10`, `10.`, `10. sınıf` aynı seviye sayılır)
+- Yazı tipi: hazır Türkçe destekli paket, **bilgisayarınızdaki yazı tipleri** (Chrome/Edge: Arial, Times New Roman, Calibri… listeden seçilir) veya kendi .ttf dosyanız; her alan için ayrı yazı tipi, punto ve renk
+- Seviye – şablon eşleştirme: seviyeler ANASINIFI (3-5 yaş), İLKOKUL (1-4), ORTAOKUL (5-8), LİSE (9-12) gruplarında listelenir (`10`, `10.`, `10. sınıf` aynı seviye sayılır)
 - Ek alanlar: tarih, şube ve sertifika numarası (konumları PDF üzerinde belirlenir; yalnızca konumu verilen alanlar yazdırılır)
 - Sertifika numarası: önek + başlangıç + basamak sayısı ile otomatik (ör. SRT-2026-0100). Excel'de SERTİFİKA NO sütunu varsa o kullanılır
 - İsim biçimi: olduğu gibi / Ad Soyad / AD SOYAD / ad soyad (Türkçe İ-ı kurallarıyla), öğrenci ve müdür için ayrı

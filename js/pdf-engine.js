@@ -47,14 +47,21 @@ function drawCentered(page, font, text, pos, baseSize, colorHex, maxWidth, pageH
  * Tek bir PDF üretir: her kayıt için şablon sayfasının bir kopyası.
  * Şablon sayfası yalnızca bir kez gömülür (dosya boyutu küçük kalır).
  * items: [{ student, principal, date, branch, certNo }]  (alan başına metin)
- * style: { sizes: { alan: punto }, maxWidth }, colors: { alan: "#rrggbb" }
+ * fonts: { alan: { id, bytes } }, style: { sizes: { alan: punto }, maxWidth }, colors: { alan: "#rrggbb" }
  */
-export async function buildPdf({ templateBytes, fontBytes, items, layout, style, colors, onItem }) {
+export async function buildPdf({ templateBytes, fonts, items, layout, style, colors, onItem }) {
   const fontkit = await ensureFontkit();
   const { PDFDocument } = PDFLib;
   const out = await PDFDocument.create();
   out.registerFontkit(fontkit);
-  const font = await out.embedFont(fontBytes, { subset: false });
+  // Her alan kendi yazı tipini kullanabilir; aynı yazı tipi PDF'e bir kez gömülür
+  const cache = new Map(), fontOf = {};
+  for (const f of FIELD_KEYS) {
+    if (!layout[f]) continue;
+    const { id, bytes } = fonts[f];
+    if (!cache.has(id)) cache.set(id, await out.embedFont(bytes, { subset: false }));
+    fontOf[f] = cache.get(id);
+  }
 
   const src = await PDFDocument.load(templateBytes, { ignoreEncryption: true });
   const srcPage = src.getPage(0);
@@ -66,7 +73,7 @@ export async function buildPdf({ templateBytes, fontBytes, items, layout, style,
     const page = out.addPage([W, H]);
     page.drawPage(embedded, { x: 0, y: 0, width: W, height: H });
     for (const f of FIELD_KEYS) {
-      drawCentered(page, font, items[i][f], layout[f], style.sizes[f], colors[f], style.maxWidth, H);
+      drawCentered(page, fontOf[f], items[i][f], layout[f], style.sizes[f], colors[f], style.maxWidth, H);
     }
     if (onItem) await onItem(i + 1, items.length);
   }

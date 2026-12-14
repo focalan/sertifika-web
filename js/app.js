@@ -118,7 +118,21 @@ function textsFor(row, seq) {
     certNo: (c.certNo && row[c.certNo]) || (seq != null ? formatCertNo(seq) : ""),
   };
 }
-const principalFor = (school) => (S.settings.principals[school] || "").trim() || S.principalFromExcel[school] || "";
+const normSchool = (v) => foldTr(v).replace(/[^a-z0-9]/g, "");
+let principalIdx = null;   // normalize okul adı -> müdür (elle girilen / içe aktarılan)
+function principalIndex() {
+  if (!principalIdx) {
+    principalIdx = new Map();
+    for (const [k, v] of Object.entries(S.settings.principals)) if ((v || "").trim()) principalIdx.set(normSchool(k), v.trim());
+  }
+  return principalIdx;
+}
+const principalFor = (school) => principalIndex().get(normSchool(school)) || S.principalFromExcel[school] || "";
+function clearPrincipalOverride(school) {
+  const n = normSchool(school);
+  for (const k of Object.keys(S.settings.principals)) if (normSchool(k) === n) delete S.settings.principals[k];
+  principalIdx = null;
+}
 
 async function loadExcelFile(file) {
   try {
@@ -184,7 +198,7 @@ function renderPrincipals() {
   const tb = el("tbody");
   for (const school of schoolList()) {
     const excel = S.principalFromExcel[school] || "";
-    const used = (S.settings.principals[school] || "").trim() || excel;
+    const used = principalFor(school);
     const tr = el("tr", { class: school === S.selectedPrincipal ? "sel" : "" },
       el("td", {}, school), el("td", {}, excel), el("td", {}, used));
     tr.addEventListener("click", () => {
@@ -212,15 +226,51 @@ async function editPrincipal() {
   });
   if (!ok) return;
   const v = input.value.trim();
-  if (v === (S.principalFromExcel[school] || "")) delete S.settings.principals[school];
-  else S.settings.principals[school] = v;
+  clearPrincipalOverride(school);
+  if (v !== (S.principalFromExcel[school] || "")) { S.settings.principals[school] = v; principalIdx = null; }
   persist(); renderPrincipals(); drawOverlay();
 }
 function resetPrincipal() {
   const school = S.selectedPrincipal;
   if (!school) return toast("Önce listeden bir okul seçin.", true);
-  delete S.settings.principals[school];
+  clearPrincipalOverride(school);
   persist(); renderPrincipals(); drawOverlay();
+}
+
+// Müdür adlarını ayrı bir Excel/CSV dosyasından içe aktar
+const SCHOOL_COLS = ["OKUL", "OKUL ADI", "KURUM", "KURUM ADI"];
+const PRINCIPAL_COLS = ["Okul Müdürü", "OKUL MÜDÜRÜ", "Müdür", "MUDUR", "MÜDÜR ADI", "MÜDÜR ADI SOYADI", "OKUL MÜDÜRÜ ADI"];
+async function importPrincipals(file) {
+  try {
+    const table = await readTableFile(file);
+    const sc = findCol(table.headers, SCHOOL_COLS), pc = findCol(table.headers, PRINCIPAL_COLS);
+    if (!sc || !pc) throw new Error("Dosyada OKUL ve Okul Müdürü sütunları bulunamadı. Başlık satırında 'OKUL' ve 'Okul Müdürü' (veya 'MÜDÜR') yazmalıdır.");
+    const incoming = new Map();
+    for (const r of table.rows) {
+      const school = (r[sc] || "").trim(), name = (r[pc] || "").trim();
+      if (school && name) incoming.set(normSchool(school), { school, name });
+    }
+    if (!incoming.size) throw new Error("Dosyada okul-müdür eşleşmesi bulunamadı.");
+    const mine = schoolList();
+    const byNorm = new Map(mine.map((x) => [normSchool(x), x]));
+    const matched = [], extra = [];
+    for (const [n, { school, name }] of incoming) (byNorm.has(n) ? matched : extra).push({ school: byNorm.get(n) || school, name });
+    const missing = mine.filter((x) => !incoming.has(normSchool(x)));
+    const listBox = (items) => el("div", { class: "small-list" }, items.map((t) => el("div", {}, t)));
+    const body = [];
+    if (matched.length) body.push(el("p", {}, `${matched.length} okul öğrenci listenizle eşleşti ve güncellenecek:`), listBox(matched.map((m) => `${m.school} → ${m.name}`)));
+    if (extra.length) body.push(el("p", {}, mine.length
+      ? `${extra.length} okul öğrenci listenizde bulunmuyor; yine de kaydedilecek (listede o okul olursa kullanılır):`
+      : "Öğrenci listesi henüz yüklenmedi. Müdür adları kaydedilecek ve liste yüklendiğinde okul adına göre otomatik eşleşecek:"),
+      listBox(extra.map((m) => `${m.school} → ${m.name}`)));
+    if (missing.length) body.push(el("p", { class: "muted" }, `Dosyada müdürü olmayan okullar (mevcut değer korunur): ${missing.join(", ")}`));
+    const ok = await modal({ title: "Müdür listesini yükle", body, buttons: [{ label: "İptal", value: null }, { label: "Uygula", value: true, primary: true }] });
+    if (!ok) return;
+    for (const m of [...matched, ...extra]) { clearPrincipalOverride(m.school); S.settings.principals[m.school] = m.name; }
+    principalIdx = null;
+    persist(); renderPrincipals(); drawOverlay();
+    toast(`${matched.length + extra.length} müdür adı yüklendi.`);
+  } catch (e) { toast("Müdür listesi okunamadı: " + e.message, true); }
 }
 
 /* ---------- Şablon kitaplığı ---------- */
@@ -374,10 +424,10 @@ function drawOverlay() {
   const layout = layoutFor(tpl.id);
   const samples = sampleTexts();
   const st = S.settings.style, vw = S.settings.view;
-  const family = S.fonts.family(st.fontId);
   const k = design.k;
   for (const F of FIELDS) {
     const field = F.key;
+    const family = S.fonts.family(fontIdFor(field));
     const pos = layout[field];
     if (!pos) continue;
     const sx = pos.x * k, sy = pos.y * k;
@@ -411,6 +461,7 @@ function updateCoordInfo() {
     : `${F.title}: Konum belirlenmedi; PDF üzerinde tıklayın.`;
   $("fieldSize").value = S.settings.style[F.sizeKey];
   $("fieldColor").value = S.settings.view[F.colorKey];
+  updateFontPreview();
   $("posX").value = pos ? pos.x : "";
   $("posY").value = pos ? pos.y : "";
 }
@@ -486,15 +537,22 @@ function bindDesignControls() {
 }
 
 /* ---------- Yazı tipi seçici ---------- */
+// Alanın yazı tipi: kendisine atanan, yoksa varsayılan
+function fontIdFor(key) {
+  const id = S.settings.style.fonts?.[key];
+  return S.fonts.get(id)?.ready ? id : S.settings.style.fontId;
+}
 function updateFontPreview() {
-  const id = S.settings.style.fontId;
+  const id = fontIdFor(currentField());
   const item = S.fonts.get(id);
   $("fontPreview").style.fontFamily = `"${S.fonts.family(id)}", sans-serif`;
   $("btnFont").textContent = (item ? item.label : "Yazı Tipi Seç") + " ▾";
 }
 
 async function openFontPicker() {
-  let selected = S.settings.style.fontId;
+  const F = FIELD(currentField());
+  let selected = fontIdFor(F.key);
+  const applyAll = el("input", { type: "checkbox" });
   const list = el("div", { class: "fontlist" });
   const sample = el("div", { class: "sample-box" }, "AaBb ÇçĞğİıÖöŞşÜü 123 — İstanbul'da güzel bir gün.");
   const refresh = () => {
@@ -528,13 +586,17 @@ async function openFontPicker() {
   const body = [
     el("p", { class: "muted" }, "Yazı tipleri kendi karakter biçimleriyle gösterilir. Tüm hazır yazı tipleri Türkçe karakterleri destekler."),
     list, sample,
+    el("label", { class: "check" }, applyAll, " Bu yazı tipini tüm alanlara uygula"),
     el("div", { class: "row" }, localBtn, upBtn, upload),
     hasLocal ? null : el("p", { class: "muted" }, "Bilgisayardaki yazı tiplerini listelemek için Chrome veya Edge kullanın; diğer tarayıcılarda .ttf dosyasını elle yükleyebilirsiniz."),
   ];
-  const p = modal({ title: "Yazı tipi seçin", body, buttons: [{ label: "İptal", value: null }, { label: "Seç", value: true, primary: true }] });
+  const p = modal({ title: `Yazı tipi seçin – ${F.title}`, body, buttons: [{ label: "İptal", value: null }, { label: "Seç", value: true, primary: true }] });
   dlgCloseOk = () => list.closest("dialog")?.querySelector(".dlg-foot .primary")?.click();
   if (!(await p)) return;
-  S.settings.style.fontId = selected;
+  const st = S.settings.style;
+  st.fonts ||= {};
+  if (applyAll.checked) { for (const f of FIELDS) st.fonts[f.key] = selected; st.fontId = selected; }
+  else st.fonts[F.key] = selected;
   persist(); updateFontPreview(); drawOverlay();
 }
 
@@ -581,9 +643,72 @@ async function pickLocalFonts() {
 }
 
 /* ---------- Seviye – şablon eşleştirme ---------- */
+// Seviye grupları: ANASINIFI (3-5 yaş), İLKOKUL (1-4), ORTAOKUL (5-8), LİSE (9-12), DİĞER
+const LEVEL_GROUPS = ["ANASINIFI", "İLKOKUL", "ORTAOKUL", "LİSE", "DİĞER"];
+function levelInfo(label) {
+  const m = /^num:(\d+)(?::(.*))?$/.exec(normalizeLevelKey(label));
+  if (m) {
+    const n = parseInt(m[1], 10), unit = m[2];
+    if (unit && unit.includes("yas") && n <= 6) return { g: 0, n };
+    if (!unit) {
+      if (n >= 1 && n <= 4) return { g: 1, n };
+      if (n >= 5 && n <= 8) return { g: 2, n };
+      if (n >= 9 && n <= 12) return { g: 3, n };
+    }
+    return { g: 4, n };
+  }
+  return { g: 4, n: 999 };
+}
+function cmpLevel(a, b) {
+  const x = levelInfo(a), y = levelInfo(b);
+  return x.g - y.g || x.n - y.n || String(a).localeCompare(String(b), "tr", { numeric: true });
+}
+// Excel'deki seviyeler (aynı seviyenin yazım farkları tek kayıtta birleşir), gruplu sırada
+function levelEntries() {
+  const m = new Map();
+  if (S.students && S.cols?.level) {
+    for (const r of S.students.rows) {
+      const lv = r[S.cols.level]; if (!lv) continue;
+      const k = normalizeLevelKey(lv);
+      const e = m.get(k) || { key: k, label: lv, n: 0 };
+      e.n++; m.set(k, e);
+    }
+  }
+  return [...m.values()].sort((a, b) => cmpLevel(a.label, b.label));
+}
+// Grup başlıklı onay kutusu listesi (başlık kutusu grubun tamamını seçer)
+function groupedLevelList(entries, isOn, setOn, onChange) {
+  const root = el("div", { class: "grouped" });
+  const groups = [];
+  LEVEL_GROUPS.forEach((title, g) => {
+    const items = entries.filter((e) => levelInfo(e.label).g === g);
+    if (!items.length) return;
+    const total = items.reduce((n, e) => n + e.n, 0);
+    const hcb = el("input", { type: "checkbox" });
+    root.append(el("label", { class: "grp" }, hcb, `${title}  (${total})`));
+    const cbs = items.map((e) => {
+      const cb = el("input", { type: "checkbox" });
+      cb.checked = isOn(e);
+      cb.addEventListener("change", () => { setOn(e, cb.checked); sync(); onChange?.(); });
+      root.append(el("label", { class: "sub" }, cb, `${e.label}  (${e.n})`));
+      return [e, cb];
+    });
+    hcb.addEventListener("change", () => { for (const [e, cb] of cbs) { cb.checked = hcb.checked; setOn(e, hcb.checked); } sync(); onChange?.(); });
+    groups.push({ hcb, cbs });
+  });
+  function sync() {
+    for (const { hcb, cbs } of groups) {
+      const on = cbs.filter(([, cb]) => cb.checked).length;
+      hcb.checked = on === cbs.length; hcb.indeterminate = on > 0 && on < cbs.length;
+    }
+  }
+  sync();
+  return root;
+}
+
 function mapRows() {
   const rows = [];
-  for (const [level, ids] of Object.entries(S.settings.levelMap).sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true }))) {
+  for (const [level, ids] of Object.entries(S.settings.levelMap).sort((a, b) => cmpLevel(a[0], b[0]))) {
     for (const id of ids || []) rows.push({ level, id });
   }
   return rows;
@@ -610,18 +735,13 @@ function renderMap() {
   if (!tb.children.length) t.after(el("p", { class: "muted", id: "noMap" }, "Henüz eşleştirme yok."));
 }
 
-function levelCounts() {
-  const m = new Map();
-  if (S.students && S.cols?.level) for (const r of S.students.rows) { const l = r[S.cols.level]; if (l) m.set(l, (m.get(l) || 0) + 1); }
-  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], "tr", { numeric: true }));
-}
-
 async function addMapping() {
   if (!S.students || !S.cols?.level) return toast("Seviyeleri listeden seçebilmek için önce Excel dosyasını yükleyin.", true);
-  const levels = levelCounts();
-  if (!levels.length) return toast("Excel'de seviye bilgisi bulunamadı.", true);
-  const boxes = levels.map(([lv, n]) => ({ lv, cb: el("input", { type: "checkbox" }), label: `${lv}  (${n} öğrenci)` }));
-  const list = el("div", { class: "checklist" }, boxes.map((b) => el("label", {}, b.cb, b.label)));
+  const entries = levelEntries();
+  if (!entries.length) return toast("Excel'de seviye bilgisi bulunamadı.", true);
+  const chosen = new Set();
+  const list = el("div", { class: "checklist tall" },
+    groupedLevelList(entries, (e) => chosen.has(e.key), (e, on) => { if (on) chosen.add(e.key); else chosen.delete(e.key); }));
   const select = el("select", { style: { width: "100%" } });
   const fill = (selId) => {
     select.innerHTML = "";
@@ -644,19 +764,21 @@ async function addMapping() {
   const ok = await modal({
     title: "PDF şablonunu seviyelere ata", body,
     buttons: [{ label: "İptal", value: null }, { label: "Ekle", value: true, primary: true, validate: () => {
-      if (!boxes.some((b) => b.cb.checked)) { toast("En az bir seviye seçmelisiniz.", true); return false; }
+      if (!chosen.size) { toast("En az bir seviye seçmelisiniz.", true); return false; }
       if (!select.value) { toast("Önce bir PDF şablonu seçin veya yükleyin.", true); return false; }
     } }],
   });
   if (!ok) return;
   let added = 0;
-  const chosen = boxes.filter((b) => b.cb.checked);
-  for (const b of chosen) {
-    const arr = (S.settings.levelMap[b.lv] ||= []);
+  for (const e of entries) {
+    if (!chosen.has(e.key)) continue;
+    // Aynı seviye daha önce başka yazımla kaydedildiyse o kaydı kullan
+    const label = Object.keys(S.settings.levelMap).find((k) => normalizeLevelKey(k) === e.key) ?? e.label;
+    const arr = (S.settings.levelMap[label] ||= []);
     if (!arr.includes(select.value)) { arr.push(select.value); added++; }
   }
   persist(); renderMap(); renderPlan();
-  setStatus(`Şablon ${chosen.length} seviyeye atandı; ${added} yeni eşleştirme eklendi.`);
+  setStatus(`Şablon ${chosen.size} seviyeye atandı; ${added} yeni eşleştirme eklendi.`);
 }
 
 function deleteMapping() {
@@ -745,7 +867,7 @@ function filterOptions() {
   }
   return {
     schools: [...schools.entries()].sort((a, b) => a[0].localeCompare(b[0], "tr")),
-    levels: [...levels.entries()].sort((a, b) => a[1].label.localeCompare(b[1].label, "tr", { numeric: true })),
+    levels: levelEntries(),
   };
 }
 
@@ -765,14 +887,17 @@ function renderFilter() {
     box.append(el("label", {}, cb, label));
   };
   for (const [name, n] of schools) add(sl, S.exclude.schools, name, `${name}  (${n})`);
-  for (const [key, e] of levels) add(ll, S.exclude.levels, key, `${e.label}  (${e.n})`);
+  ll.append(groupedLevelList(levels,
+    (e) => !S.exclude.levels.has(e.key),
+    (e, on) => { if (on) S.exclude.levels.delete(e.key); else S.exclude.levels.add(e.key); },
+    renderPlan));
 }
 
 function setAllFilter(kind, on) {
   const { schools, levels } = filterOptions();
   const set = kind === "schools" ? S.exclude.schools : S.exclude.levels;
   set.clear();
-  if (!on) for (const k of (kind === "schools" ? schools : levels)) set.add(k[0]);
+  if (!on) for (const k of (kind === "schools" ? schools.map((x) => x[0]) : levels.map((x) => x.key))) set.add(k);
   renderFilter(); renderPlan();
 }
 
@@ -828,9 +953,14 @@ async function getRunConfig() {
     sizes[F.key] = st[F.sizeKey];
     colors[F.key] = S.settings.view[F.colorKey];
   }
-  if (!S.fonts.get(st.fontId)?.ready) throw new Error("Lütfen PDF için bir yazı tipi seçin.");
-  const fontBytes = await S.fonts.getBytes(st.fontId);
-  return { fontBytes, style: { sizes, maxWidth: st.maxWidth }, colors };
+  const fonts = {}, bytesById = new Map();
+  for (const F of FIELDS) {
+    const id = fontIdFor(F.key);
+    if (!S.fonts.get(id)?.ready) throw new Error("Lütfen PDF için bir yazı tipi seçin.");
+    if (!bytesById.has(id)) bytesById.set(id, await S.fonts.getBytes(id));
+    fonts[F.key] = { id, bytes: bytesById.get(id) };
+  }
+  return { fonts, style: { sizes, maxWidth: st.maxWidth }, colors };
 }
 
 function setBusy(b) {
@@ -869,7 +999,7 @@ async function createTest() {
     if (!layout.student) throw new Error(`'${tpl.name}' şablonunda Öğrenci Adı konumu ayarlanmamış. Şablonu Yazı Alanları sekmesinde açıp konumu belirleyin.`);
     setProgress(0, 1, "Test sertifikası hazırlanıyor…");
     const bytes = await buildPdf({
-      templateBytes: tpl.bytes, fontBytes: cfg.fontBytes, layout, style: cfg.style, colors: cfg.colors,
+      templateBytes: tpl.bytes, fonts: cfg.fonts, layout, style: cfg.style, colors: cfg.colors,
       items: [textsFor(row, computeGroups().certSeq.get(row))],
     });
     const blob = new Blob([bytes], { type: "application/pdf" });
@@ -917,7 +1047,7 @@ async function generateAll() {
       try {
         const base = done;
         const bytes = await buildPdf({
-          templateBytes: tpl.bytes, fontBytes: cfg.fontBytes, layout, style: cfg.style, colors: cfg.colors,
+          templateBytes: tpl.bytes, fonts: cfg.fonts, layout, style: cfg.style, colors: cfg.colors,
           items: g.rows.map((r) => textsFor(r, certSeq.get(r))),
           onItem: async (i) => { if (i % 10 === 0) { setProgress(base + i, total); await nextFrame(); } },
         });
@@ -1048,6 +1178,8 @@ function bindUi() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }));
   bindDragDrop();
+  $("btnImportPrincipals").addEventListener("click", () => $("filePrincipals").click());
+  $("filePrincipals").addEventListener("change", (e) => { if (e.target.files[0]) importPrincipals(e.target.files[0]); e.target.value = ""; });
   $("btnEditPrincipal").addEventListener("click", editPrincipal);
   $("btnResetPrincipal").addEventListener("click", resetPrincipal);
   $("btnAddMap").addEventListener("click", addMapping);

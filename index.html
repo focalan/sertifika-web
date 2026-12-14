@@ -12,7 +12,7 @@
 <body>
 <header class="app-header">
   <h1>TOPLU SERTİFİKA HAZIRLAMA</h1>
-  <p>Web sürümü 4 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
+  <p>Web sürümü 5 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
 </header>
 
 <div class="toolbar">
@@ -49,11 +49,14 @@
 
   <section id="tab-principals" class="panel theme-principals">
     <h2>Okul müdürleri</h2>
-    <p class="muted">Excel'den gelen müdür bilgisini gerektiğinde değiştirin. Değişiklikler bu tarayıcıda otomatik saklanır.</p>
+    <p class="muted">Excel'den gelen müdür bilgisini gerektiğinde değiştirin. Değişiklikler bu tarayıcıda otomatik saklanır. Müdür adlarını ayrı bir Excel dosyasından da yükleyebilirsiniz (iki sütun: <b>OKUL</b> ve <b>Okul Müdürü</b>); okul adları büyük/küçük harf ve noktalama farkına bakılmadan eşleşir.</p>
     <div class="table-wrap"><table id="principalTable"></table></div>
     <div class="row">
       <button id="btnEditPrincipal">Seçili Müdür İsmini Düzenle</button>
       <button id="btnResetPrincipal">Excel'deki Değere Dön</button>
+      <span class="sep"></span>
+      <button id="btnImportPrincipals" class="primary-soft">📥 Müdürleri Ayrı Excel'den Yükle</button>
+      <input id="filePrincipals" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden>
     </div>
   
     <div class="nextbar"><button data-goto="data">← Geri: Öğrenci Listesi</button><button data-goto="design" class="primary">Sonraki: PDF Yazı Alanları →</button></div>
@@ -96,7 +99,7 @@
       <label class="check"><input id="gridToggle" type="checkbox"> Izgarayı göster</label>
       <label class="check"><input id="sampleToggle" type="checkbox"> Önizleme yazısını göster</label>
       <span class="sep"></span>
-      <span>Yazı tipi:</span>
+      <span>Seçili alanın yazı tipi:</span>
       <button id="btnFont">Yazı Tipi Seç ▾</button>
       <span id="fontPreview" class="font-preview">AaBb ÇçĞğİıÖöŞşÜü 123</span>
     </div>
