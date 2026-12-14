@@ -12,36 +12,42 @@
 <body>
 <header class="app-header">
   <h1>TOPLU SERTİFİKA HAZIRLAMA</h1>
-  <p>Web sürümü 3 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
+  <p>Web sürümü 4 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
 </header>
 
 <div class="toolbar">
-  <span id="excelLabel" class="muted">Excel: Henüz seçilmedi</span>
+  <span id="excelLabel" class="chip">📊 Excel: henüz seçilmedi</span>
   <button id="btnExcel">Excel Listesi Seç</button>
   <span class="sep"></span>
-  <span id="pdfLabel" class="muted">PDF şablonu: Henüz eklenmedi</span>
+  <span id="pdfLabel" class="chip">📄 PDF şablonu: henüz eklenmedi</span>
   <button id="btnPdf">PDF Şablonu Ekle</button>
   <input id="fileExcel" type="file" accept=".xlsx,.csv,.tsv,.txt" hidden>
   <input id="filePdf" type="file" accept="application/pdf,.pdf" hidden>
 </div>
 
 <nav class="tabs" role="tablist">
-  <button class="tab active" data-tab="data" role="tab">Öğrenci Listesi</button>
-  <button class="tab" data-tab="principals" role="tab">Okul Müdürleri</button>
-  <button class="tab" data-tab="design" role="tab">PDF Yazı Alanları</button>
-  <button class="tab" data-tab="mapping" role="tab">Seviye-Şablon Eşleştirme</button>
-  <button class="tab" data-tab="output" role="tab">Sertifika Oluştur</button>
+  <button class="tab theme-data active" data-tab="data" role="tab"><span class="no">1</span>📋 Öğrenci Listesi <span class="chk">✓</span></button>
+  <button class="tab theme-principals" data-tab="principals" role="tab"><span class="no">2</span>👤 Okul Müdürleri <small>isteğe bağlı</small><span class="chk">✓</span></button>
+  <button class="tab theme-design" data-tab="design" role="tab"><span class="no">3</span>✍️ PDF Yazı Alanları <span class="chk">✓</span></button>
+  <button class="tab theme-mapping" data-tab="mapping" role="tab"><span class="no">4</span>🔗 Seviye-Şablon Eşleştirme <span class="chk">✓</span></button>
+  <button class="tab theme-output" data-tab="output" role="tab"><span class="no">5</span>🖨️ Sertifika Oluştur <span class="chk">✓</span></button>
 </nav>
 
 <main>
-  <section id="tab-data" class="panel active">
+  <section id="tab-data" class="panel theme-data active">
     <h2>Excel'den okunan öğrenci kayıtları</h2>
     <p class="muted">Gerekli sütunlar: İSİM, SOYİSİM, OKUL, SEVİYE. İsteğe bağlı sütunlar: Okul Müdürü, ŞUBE, TARİH, SERTİFİKA NO. Test sertifikası için bir satıra tıklayarak öğrenci seçebilirsiniz.</p>
-    <div id="dataEmpty" class="empty">Henüz bir Excel listesi yüklenmedi. Yukarıdan <b>Excel Listesi Seç</b> düğmesini kullanın.</div>
+    <div id="dataEmpty" class="empty">
+      <span class="ico">📊</span>
+      <p><b>Başlamak için öğrenci listenizi yükleyin</b><br>.xlsx veya .csv dosyasını buraya sürükleyip bırakabilir ya da düğmeyi kullanabilirsiniz.</p>
+      <button id="btnExcel2" class="primary big">Excel Listesi Seç</button>
+    </div>
     <div class="table-wrap" id="dataWrap" hidden><table id="dataTable"></table></div>
+  
+    <div class="nextbar"><span></span><button data-goto="principals" class="primary">Sonraki: Okul Müdürleri →</button></div>
   </section>
 
-  <section id="tab-principals" class="panel">
+  <section id="tab-principals" class="panel theme-principals">
     <h2>Okul müdürleri</h2>
     <p class="muted">Excel'den gelen müdür bilgisini gerektiğinde değiştirin. Değişiklikler bu tarayıcıda otomatik saklanır.</p>
     <div class="table-wrap"><table id="principalTable"></table></div>
@@ -49,9 +55,11 @@
       <button id="btnEditPrincipal">Seçili Müdür İsmini Düzenle</button>
       <button id="btnResetPrincipal">Excel'deki Değere Dön</button>
     </div>
+  
+    <div class="nextbar"><button data-goto="data">← Geri: Öğrenci Listesi</button><button data-goto="design" class="primary">Sonraki: PDF Yazı Alanları →</button></div>
   </section>
 
-  <section id="tab-design" class="panel">
+  <section id="tab-design" class="panel theme-design">
     <p class="muted">Alan türünü seçin ve PDF üzerinde yazının <b>merkezine</b> gelmesini istediğiniz noktaya tıklayın (sürükleyerek de taşıyabilirsiniz). Konumlar otomatik kaydedilir.</p>
     <div class="controls">
       <label>Şablon
@@ -94,16 +102,22 @@
     </div>
     <p id="coordInfo" class="coord"></p>
     <div id="stage" class="stage">
-      <div id="stageEmpty" class="empty">Önce yukarıdan bir PDF şablonu ekleyin.</div>
+      <div id="stageEmpty" class="empty">
+        <span class="ico">📄</span>
+        <p><b>Önce sertifika şablonunuzu (PDF) ekleyin</b><br>Dosyayı sayfaya sürükleyip bırakabilirsiniz.</p>
+        <button id="btnPdf2" class="primary big">PDF Şablonu Ekle</button>
+      </div>
       <div id="stageInner" class="stage-inner" hidden>
         <canvas id="pdfCanvas"></canvas>
         <canvas id="overlay"></canvas>
       </div>
     </div>
     <p class="muted legend"><span class="dot" style="background:#1479e8"></span> Öğrenci <span class="dot" style="background:#e04444"></span> Müdür <span class="dot" style="background:#1e9e5a"></span> Tarih <span class="dot" style="background:#8e44ad"></span> Şube <span class="dot" style="background:#d67a00"></span> Sertifika no · Turuncu çizgiler sayfanın merkezidir. Yalnızca konumu belirlediğiniz alanlar yazdırılır.</p>
+  
+    <div class="nextbar"><button data-goto="principals">← Geri: Okul Müdürleri</button><button data-goto="mapping" class="primary">Sonraki: Seviye-Şablon Eşleştirme →</button></div>
   </section>
 
-  <section id="tab-mapping" class="panel">
+  <section id="tab-mapping" class="panel theme-mapping">
     <h2>Seviye – Şablon eşleştirme</h2>
     <p class="muted">Bir şablonu birden fazla seviyeye, bir seviyeyi de birden fazla şablona atayabilirsiniz. Her şablon için ayrı PDF çıktısı ve ayrı yazı konumu kullanılır.</p>
     <div class="table-wrap"><table id="mapTable"></table></div>
@@ -114,9 +128,11 @@
       <span class="grow"></span>
       <button id="btnClearMap" class="danger-ghost">Tüm Eşleştirmeleri Sil</button>
     </div>
+  
+    <div class="nextbar"><button data-goto="design">← Geri: PDF Yazı Alanları</button><button data-goto="output" class="primary">Sonraki: Sertifika Oluştur →</button></div>
   </section>
 
-  <section id="tab-output" class="panel">
+  <section id="tab-output" class="panel theme-output">
     <h2>Çıktı ayarları</h2>
     <p class="muted">Yalnızca eşleştirdiğiniz seviyeler için sertifika üretilir. Eşleştirme hiç yoksa, açık olan şablon tüm öğrenciler için kullanılır. Tüm sertifikalar tek bir ZIP dosyası olarak indirilir (okul klasörleri içinde).</p>
     <details class="filter" open>
@@ -169,10 +185,13 @@
         <input id="fileBackup" type="file" accept=".json,application/json" hidden>
       </div>
     </details>
+  
+    <div class="nextbar"><button data-goto="mapping">← Geri: Seviye-Şablon Eşleştirme</button><span></span></div>
   </section>
 </main>
 
 <div id="status" class="status">Hazır. Excel ve PDF dosyalarınızı yükleyin.</div>
+<div id="dropOverlay" hidden><div>📥 Dosyayı bırakın (Excel, CSV veya PDF)</div></div>
 <div id="toast" class="toast" popover="manual"></div>
 </body>
 </html>

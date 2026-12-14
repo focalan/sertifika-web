@@ -4,6 +4,8 @@ Python/Windows uygulamasının (v0.9.2) tarayıcıda çalışan karşılığıd�
 Excel listesi, PDF şablonları ve öğrenci bilgileri **yalnızca kullanıcının kendi tarayıcısında** işlenir, hiçbir yere gönderilmez.
 
 ## Özellikler
+- Pastel renkli, numaralı adımlarla ilerleyen arayüz (tamamlanan adımlarda ✓ işareti, Geri/Sonraki düğmeleri)
+- Excel ve PDF dosyalarını sayfaya sürükleyip bırakarak yükleme
 - Excel (.xlsx) veya CSV ile öğrenci listesi (sütunlar: İSİM, SOYİSİM, OKUL, SEVİYE; isteğe bağlı: Okul Müdürü, ŞUBE, TARİH, SERTİFİKA NO)
 - Okul bazında müdür adını düzenleme
 - PDF şablonu üzerinde öğrenci ve müdür adı konumunu tıklayarak / sürükleyerek belirleme, ızgara, canlı yazı önizlemesi

@@ -135,7 +135,8 @@ async function loadExcelFile(file) {
         if (sc && !S.principalFromExcel[sc] && r[S.cols.principal]) S.principalFromExcel[sc] = r[S.cols.principal];
       }
     }
-    $("excelLabel").textContent = "Excel: " + file.name;
+    $("excelLabel").textContent = `📊 ${file.name} · ${table.rows.length} kayıt`;
+    $("excelLabel").classList.add("ok");
     renderData(); renderPrincipals(); renderFilter(); renderPlan(); drawOverlay();
     const miss = missingCols();
     if (miss.length) toast("Excel'de gerekli sütunlar bulunamadı: " + miss.join(", "), true);
@@ -253,7 +254,9 @@ function refreshTemplateUi() {
   for (const t of S.templates) sel.append(el("option", { value: t.id }, t.name));
   const cur = currentTemplate();
   if (cur) sel.value = cur.id;
-  $("pdfLabel").textContent = cur ? `PDF şablonu: ${cur.name} (${S.templates.length} şablon)` : "PDF şablonu: Henüz eklenmedi";
+  $("pdfLabel").textContent = cur ? `📄 ${cur.name} · ${S.templates.length} şablon` : "📄 PDF şablonu: henüz eklenmedi";
+  $("pdfLabel").classList.toggle("ok", !!cur);
+  updateSteps();
   $("btnRemoveTpl").disabled = !cur;
 }
 
@@ -773,7 +776,21 @@ function setAllFilter(kind, on) {
   renderFilter(); renderPlan();
 }
 
+// Sekmelerdeki tamamlandı (✓) işaretleri
+function updateSteps() {
+  const ok = !!S.students && !missingCols().length;
+  const done = {
+    data: ok,
+    principals: ok,
+    design: S.templates.length > 0 && S.templates.some((t) => layoutFor(t.id).student),
+    mapping: mapRows().length > 0,
+    output: !!S.generated,
+  };
+  for (const [k, v] of Object.entries(done)) document.querySelector(`.tab[data-tab="${k}"]`)?.classList.toggle("done", v);
+}
+
 function renderPlan() {
+  updateSteps();
   const box = $("plan");
   box.innerHTML = "";
   const add = (txt, cls = "") => box.append(el("p", { class: cls }, txt));
@@ -929,6 +946,7 @@ async function generateAll() {
     info.innerHTML = "";
     info.append(summary + "\n", el("a", { href: S.zipUrl, download: fname }, `${fname} dosyasını tekrar indir`));
     $("progressLabel").textContent = `Tamamlandı: ${done} / ${total}`;
+    S.generated = true; updateSteps();
     setStatus(`${made} sertifika oluşturuldu.`);
   } catch (e) {
     $("progressLabel").textContent = "İşlem tamamlanamadı";
@@ -989,6 +1007,25 @@ async function showEngineInfo() {
     : "Yazı tipi motoru: ilk kullanımda internetten yüklenecek (vendor/fontkit.umd.min.js dosyası eklenmemiş).";
 }
 
+/* ---------- Sürükle-bırak ---------- */
+function bindDragDrop() {
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  window.addEventListener("dragenter", (e) => { if (hasFiles(e)) { depth++; $("dropOverlay").hidden = false; } });
+  window.addEventListener("dragleave", (e) => { if (hasFiles(e) && --depth <= 0) { depth = 0; $("dropOverlay").hidden = true; } });
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("drop", async (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; $("dropOverlay").hidden = true;
+    const files = [...e.dataTransfer.files];
+    const pdfs = files.filter((f) => /\.pdf$/i.test(f.name));
+    const sheet = files.find((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name));
+    if (sheet) await loadExcelFile(sheet);
+    if (pdfs.length) await onPdfPicked(pdfs);
+    if (!sheet && !pdfs.length) toast("Bu dosya türü desteklenmiyor. Excel (.xlsx), CSV veya PDF bırakın.", true);
+  });
+}
+
 /* ---------- Sekmeler ve başlangıç ---------- */
 function switchTab(name) {
   document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
@@ -1004,6 +1041,13 @@ function bindUi() {
   $("btnPdf").addEventListener("click", () => $("filePdf").click());
   $("filePdf").addEventListener("change", async (e) => { if (e.target.files.length) await onPdfPicked([...e.target.files]); e.target.value = ""; });
   $("filePdf").multiple = true;
+  $("btnExcel2").addEventListener("click", () => $("fileExcel").click());
+  $("btnPdf2").addEventListener("click", () => $("filePdf").click());
+  document.querySelectorAll("[data-goto]").forEach((b) => b.addEventListener("click", () => {
+    switchTab(b.dataset.goto);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }));
+  bindDragDrop();
   $("btnEditPrincipal").addEventListener("click", editPrincipal);
   $("btnResetPrincipal").addEventListener("click", resetPrincipal);
   $("btnAddMap").addEventListener("click", addMapping);
@@ -1039,7 +1083,7 @@ async function init() {
   try { S.templates = await idbAll("templates"); }
   catch { toast("Tarayıcı depolaması kullanılamıyor; şablonlar kalıcı olarak saklanamayacak.", true); }
   if (!tplById(S.settings.currentTemplateId)) S.settings.currentTemplateId = S.templates[0]?.id || "";
-  updateFontPreview(); refreshTemplateUi(); renderData(); renderPrincipals(); renderMap(); renderFilter(); renderPlan(); updateCoordInfo();
+  updateFontPreview(); refreshTemplateUi(); renderData(); renderPrincipals(); renderMap(); renderFilter(); renderPlan(); updateCoordInfo(); updateSteps();
   showEngineInfo();
   window.__app = S; // hata ayıklama için
 }
