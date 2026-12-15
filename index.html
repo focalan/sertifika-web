@@ -12,7 +12,7 @@
 <body>
 <header class="app-header">
   <h1>TOPLU SERTİFİKA HAZIRLAMA</h1>
-  <p>Web sürümü 5 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
+  <p>Web sürümü 6 · Veriler yalnızca bu tarayıcıda işlenir, hiçbir yere gönderilmez</p>
 </header>
 
 <div class="toolbar">
@@ -63,7 +63,7 @@
   </section>
 
   <section id="tab-design" class="panel theme-design">
-    <p class="muted">Alan türünü seçin ve PDF üzerinde yazının <b>merkezine</b> gelmesini istediğiniz noktaya tıklayın (sürükleyerek de taşıyabilirsiniz). Konumlar otomatik kaydedilir.</p>
+    <p class="muted">Alan türünü seçin ve PDF üzerinde yazının <b>merkezine</b> gelmesini istediğiniz noktaya tıklayın (sürükleyerek de taşıyabilirsiniz). Konumlar, yazı tipi, punto ve renkler <b>her şablon için ayrı</b> otomatik kaydedilir ve yedeğe dahildir.</p>
     <div class="controls">
       <label>Şablon
         <select id="tplSelect"></select>
@@ -102,6 +102,8 @@
       <span>Seçili alanın yazı tipi:</span>
       <button id="btnFont">Yazı Tipi Seç ▾</button>
       <span id="fontPreview" class="font-preview">AaBb ÇçĞğİıÖöŞşÜü 123</span>
+      <span class="sep"></span>
+      <button id="btnCopyStyle" title="Bu şablonun yazı tipi, punto ve renk ayarlarını diğer tüm şablonlara kopyalar">Yazı ayarlarını tüm şablonlara kopyala</button>
     </div>
     <p id="coordInfo" class="coord"></p>
     <div id="stage" class="stage">
@@ -181,7 +183,7 @@
     <p id="engineInfo" class="muted"></p>
     <details class="backup">
       <summary>Yedekleme ve taşıma</summary>
-      <p class="muted">Ayarlar, şablonlar ve yüklenen yazı tipleri bu tarayıcıda saklanır. Başka bir bilgisayarda aynı ayarları kullanmak için yedek alıp orada içe aktarın.</p>
+      <p class="muted">Ayarlar (alan konumları, her şablonun yazı tipi/renk/punto ayarları dahil), şablonlar ve yüklenen yazı tipleri bu tarayıcıda saklanır. Başka bir bilgisayarda aynı ayarları kullanmak için yedek alıp orada içe aktarın.</p>
       <div class="row">
         <button id="btnExport">Yedek Al (.json)</button>
         <button id="btnImport">Yedekten Yükle</button>

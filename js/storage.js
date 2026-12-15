@@ -6,6 +6,7 @@ export const DEFAULTS = () => ({
   principals: {},            // { okul: müdür adı }
   levelMap: {},              // { seviye: [şablonId, ...] }
   layouts: {},               // { şablonId: { student:{x,y}, principal:{x,y} } }
+  styles: {},                // { şablonId: { alan: { fontId, color, size } } }  (şablona özel yazı ayarları)
   view: { studentColor: "#000000", principalColor: "#000000", dateColor: "#000000", branchColor: "#000000", certNoColor: "#000000", grid: false, showSample: true },
   style: { studentSize: 24, principalSize: 16, dateSize: 14, branchSize: 14, certNoSize: 12, maxWidth: 520, fontId: "", fonts: {} },
   nameFormat: { student: "asis", principal: "asis" },   // asis | title | upper | lower

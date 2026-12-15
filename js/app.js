@@ -322,6 +322,7 @@ async function removeCurrentTemplate() {
   await idbDelete("templates", t.id);
   S.templates = S.templates.filter((x) => x.id !== t.id);
   delete S.settings.layouts[t.id];
+  delete S.settings.styles?.[t.id];
   for (const lv of Object.keys(S.settings.levelMap)) {
     S.settings.levelMap[lv] = (S.settings.levelMap[lv] || []).filter((id) => id !== t.id);
     if (!S.settings.levelMap[lv].length) delete S.settings.levelMap[lv];
@@ -427,17 +428,17 @@ function drawOverlay() {
   const k = design.k;
   for (const F of FIELDS) {
     const field = F.key;
-    const family = S.fonts.family(fontIdFor(field));
+    const family = S.fonts.family(fontIdFor(field, tpl.id));
     const pos = layout[field];
     if (!pos) continue;
     const sx = pos.x * k, sy = pos.y * k;
     if (vw.showSample) {
-      let size = st[F.sizeKey] * k;
+      let size = sizeFor(tpl.id, field) * k;
       ctx.font = `${size}px "${family}", sans-serif`;
       let w = ctx.measureText(samples[field]).width;
       const maxW = st.maxWidth * k;
       if (maxW > 0 && w > maxW) { size *= maxW / w; ctx.font = `${size}px "${family}", sans-serif`; }
-      ctx.fillStyle = vw[F.colorKey];
+      ctx.fillStyle = colorFor(tpl.id, field);
       ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
       ctx.fillText(samples[field], sx, sy + (CAP_RATIO * size) / 2);
     }
@@ -459,8 +460,8 @@ function updateCoordInfo() {
   $("coordInfo").textContent = pos
     ? `${F.title}: X=${pos.x} · Y=${pos.y} punto`
     : `${F.title}: Konum belirlenmedi; PDF üzerinde tıklayın.`;
-  $("fieldSize").value = S.settings.style[F.sizeKey];
-  $("fieldColor").value = S.settings.view[F.colorKey];
+  $("fieldSize").value = tpl ? sizeFor(tpl.id, field) : S.settings.style[F.sizeKey];
+  $("fieldColor").value = tpl ? colorFor(tpl.id, field) : S.settings.view[F.colorKey];
   updateFontPreview();
   $("posX").value = pos ? pos.x : "";
   $("posY").value = pos ? pos.y : "";
@@ -504,9 +505,14 @@ function bindDesignControls() {
 
   $("fieldSize").addEventListener("input", () => {
     const v = parseFloat($("fieldSize").value);
-    if (Number.isFinite(v) && v > 0) { st[FIELD(currentField()).sizeKey] = v; persist(); drawOverlay(); }
+    const tpl = currentTemplate();
+    if (Number.isFinite(v) && v > 0 && tpl) { setStyle(tpl.id, currentField(), { size: v }); persist(); drawOverlay(); }
   });
-  $("fieldColor").addEventListener("input", (e) => { vw[FIELD(currentField()).colorKey] = e.target.value; persist(); drawOverlay(); });
+  $("fieldColor").addEventListener("input", (e) => {
+    const tpl = currentTemplate();
+    if (tpl) { setStyle(tpl.id, currentField(), { color: e.target.value }); persist(); drawOverlay(); }
+  });
+  $("btnCopyStyle").addEventListener("click", copyStyleToAll);
   $("maxWidth").addEventListener("input", () => {
     const v = parseFloat($("maxWidth").value);
     if (Number.isFinite(v) && v >= 0) { st.maxWidth = v; persist(); drawOverlay(); }
@@ -537,10 +543,38 @@ function bindDesignControls() {
 }
 
 /* ---------- Yazı tipi seçici ---------- */
-// Alanın yazı tipi: kendisine atanan, yoksa varsayılan
-function fontIdFor(key) {
-  const id = S.settings.style.fonts?.[key];
-  return S.fonts.get(id)?.ready ? id : S.settings.style.fontId;
+// Şablona özel yazı ayarları: şablondaki alan ayarı -> ortak varsayılan
+const tplStyle = (tplId, key) => S.settings.styles?.[tplId]?.[key] || {};
+function setStyle(tplId, key, patch) {
+  const all = (S.settings.styles ||= {});
+  const perTpl = (all[tplId] ||= {});
+  perTpl[key] = { ...perTpl[key], ...patch };
+}
+function sizeFor(tplId, key) {
+  const v = tplStyle(tplId, key).size;
+  return v > 0 ? v : S.settings.style[FIELD(key).sizeKey];
+}
+const colorFor = (tplId, key) => tplStyle(tplId, key).color || S.settings.view[FIELD(key).colorKey];
+function fontIdFor(key, tplId = currentTemplate()?.id) {
+  for (const id of [tplStyle(tplId, key).fontId, S.settings.style.fonts?.[key], S.settings.style.fontId]) {
+    if (S.fonts.get(id)?.ready) return id;
+  }
+  return S.settings.style.fontId;
+}
+
+// Bu şablonun yazı ayarlarını (yazı tipi, punto, renk) diğer şablonlara kopyala
+async function copyStyleToAll() {
+  const cur = currentTemplate();
+  if (!cur || S.templates.length < 2) return toast("Kopyalamak için en az iki şablon gerekir.", true);
+  const ok = await modal({
+    title: "Yazı ayarlarını diğer şablonlara kopyala",
+    body: el("p", {}, `'${cur.name}' şablonunun yazı tipi, punto ve renk ayarları diğer ${S.templates.length - 1} şablona kopyalanacak. Alan konumları değişmez. Devam edilsin mi?`),
+    buttons: [{ label: "İptal", value: null }, { label: "Kopyala", value: true, primary: true }],
+  });
+  if (!ok) return;
+  const src = S.settings.styles?.[cur.id] || {};
+  for (const t of S.templates) if (t.id !== cur.id) (S.settings.styles ||= {})[t.id] = JSON.parse(JSON.stringify(src));
+  persist(); toast("Yazı ayarları diğer şablonlara kopyalandı.");
 }
 function updateFontPreview() {
   const id = fontIdFor(currentField());
@@ -551,7 +585,9 @@ function updateFontPreview() {
 
 async function openFontPicker() {
   const F = FIELD(currentField());
-  let selected = fontIdFor(F.key);
+  const tpl = currentTemplate();
+  if (!tpl) return toast("Önce bir PDF şablonu ekleyin.", true);
+  let selected = fontIdFor(F.key, tpl.id);
   const applyAll = el("input", { type: "checkbox" });
   const list = el("div", { class: "fontlist" });
   const sample = el("div", { class: "sample-box" }, "AaBb ÇçĞğİıÖöŞşÜü 123 — İstanbul'da güzel bir gün.");
@@ -586,17 +622,15 @@ async function openFontPicker() {
   const body = [
     el("p", { class: "muted" }, "Yazı tipleri kendi karakter biçimleriyle gösterilir. Tüm hazır yazı tipleri Türkçe karakterleri destekler."),
     list, sample,
-    el("label", { class: "check" }, applyAll, " Bu yazı tipini tüm alanlara uygula"),
+    el("label", { class: "check" }, applyAll, " Bu yazı tipini bu şablonun tüm alanlarına uygula"),
     el("div", { class: "row" }, localBtn, upBtn, upload),
     hasLocal ? null : el("p", { class: "muted" }, "Bilgisayardaki yazı tiplerini listelemek için Chrome veya Edge kullanın; diğer tarayıcılarda .ttf dosyasını elle yükleyebilirsiniz."),
   ];
   const p = modal({ title: `Yazı tipi seçin – ${F.title}`, body, buttons: [{ label: "İptal", value: null }, { label: "Seç", value: true, primary: true }] });
   dlgCloseOk = () => list.closest("dialog")?.querySelector(".dlg-foot .primary")?.click();
   if (!(await p)) return;
-  const st = S.settings.style;
-  st.fonts ||= {};
-  if (applyAll.checked) { for (const f of FIELDS) st.fonts[f.key] = selected; st.fontId = selected; }
-  else st.fonts[F.key] = selected;
+  if (applyAll.checked) for (const f of FIELDS) setStyle(tpl.id, f.key, { fontId: selected });
+  else setStyle(tpl.id, F.key, { fontId: selected });
   persist(); updateFontPreview(); drawOverlay();
 }
 
@@ -946,19 +980,20 @@ async function getRunConfig() {
   const miss = missingCols();
   if (miss.length) throw new Error("Excel'de gerekli sütunlar bulunamadı: " + miss.join(", "));
   if (!S.templates.length) throw new Error("Önce bir PDF şablonu ekleyin.");
+}
+
+// Bir şablonun yazı ayarları (alan başına yazı tipi, punto, renk)
+async function styleFor(tplId) {
   const st = S.settings.style;
-  const sizes = {}, colors = {};
+  const sizes = {}, colors = {}, fonts = {};
   for (const F of FIELDS) {
-    if (!(st[F.sizeKey] > 0)) throw new Error(`${F.title} puntosu geçerli bir sayı olmalıdır.`);
-    sizes[F.key] = st[F.sizeKey];
-    colors[F.key] = S.settings.view[F.colorKey];
-  }
-  const fonts = {}, bytesById = new Map();
-  for (const F of FIELDS) {
-    const id = fontIdFor(F.key);
+    const size = sizeFor(tplId, F.key);
+    if (!(size > 0)) throw new Error(`${F.title} puntosu geçerli bir sayı olmalıdır.`);
+    sizes[F.key] = size;
+    colors[F.key] = colorFor(tplId, F.key);
+    const id = fontIdFor(F.key, tplId);
     if (!S.fonts.get(id)?.ready) throw new Error("Lütfen PDF için bir yazı tipi seçin.");
-    if (!bytesById.has(id)) bytesById.set(id, await S.fonts.getBytes(id));
-    fonts[F.key] = { id, bytes: bytesById.get(id) };
+    fonts[F.key] = { id, bytes: await S.fonts.getBytes(id) };
   }
   return { fonts, style: { sizes, maxWidth: st.maxWidth }, colors };
 }
@@ -999,7 +1034,7 @@ async function createTest() {
     if (!layout.student) throw new Error(`'${tpl.name}' şablonunda Öğrenci Adı konumu ayarlanmamış. Şablonu Yazı Alanları sekmesinde açıp konumu belirleyin.`);
     setProgress(0, 1, "Test sertifikası hazırlanıyor…");
     const bytes = await buildPdf({
-      templateBytes: tpl.bytes, fonts: cfg.fonts, layout, style: cfg.style, colors: cfg.colors,
+      templateBytes: tpl.bytes, ...(await styleFor(tpl.id)), layout,
       items: [textsFor(row, computeGroups().certSeq.get(row))],
     });
     const blob = new Blob([bytes], { type: "application/pdf" });
@@ -1047,7 +1082,7 @@ async function generateAll() {
       try {
         const base = done;
         const bytes = await buildPdf({
-          templateBytes: tpl.bytes, fonts: cfg.fonts, layout, style: cfg.style, colors: cfg.colors,
+          templateBytes: tpl.bytes, ...(await styleFor(tpl.id)), layout,
           items: g.rows.map((r) => textsFor(r, certSeq.get(r))),
           onItem: async (i) => { if (i % 10 === 0) { setProgress(base + i, total); await nextFrame(); } },
         });
